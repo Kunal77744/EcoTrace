@@ -24,6 +24,15 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
+/** Safely parses JSON responses and surfaces clear messages when Render returns a 503 HTML wake-up page. */
+async function parseApiResponse(response: Response): Promise<Record<string, any> | null> {
+  const contentType = response.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) {
+    return null;
+  }
+  return response.json();
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [token, setToken] = useState<string | null>(() => localStorage.getItem('ecotrace_token'));
   const [user, setUser] = useState<User | null>(() => {
@@ -42,11 +51,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               Authorization: `Bearer ${storedToken}`,
             },
           });
-          const data = await response.json();
-          if (response.ok && data.success) {
+          const data = await parseApiResponse(response);
+          if (response.ok && data?.success) {
             setUser(data.user);
             localStorage.setItem('ecotrace_user', JSON.stringify(data.user));
-          } else {
+          } else if (response.status === 401 || response.status === 403) {
             // Token expired or invalid, clear session
             setToken(null);
             setUser(null);
@@ -73,14 +82,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         body: JSON.stringify({ email, password }),
       });
 
-      const data = await response.json();
+      const data = await parseApiResponse(response);
 
-      if (response.ok && data.success) {
+      if (response.ok && data?.success) {
         setToken(data.token);
         setUser(data.user);
         localStorage.setItem('ecotrace_token', data.token);
         localStorage.setItem('ecotrace_user', JSON.stringify(data.user));
         return { success: true, message: 'Logged in successfully.' };
+      } else if (response.status === 503 || !data) {
+        return { success: false, message: 'Backend is waking up (503). Please try again in a few seconds.' };
       } else {
         return { success: false, message: data.message || 'Login failed.' };
       }
@@ -100,14 +111,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         body: JSON.stringify({ name, email, password }),
       });
 
-      const data = await response.json();
+      const data = await parseApiResponse(response);
 
-      if (response.ok && data.success) {
+      if (response.ok && data?.success) {
         setToken(data.token);
         setUser(data.user);
         localStorage.setItem('ecotrace_token', data.token);
         localStorage.setItem('ecotrace_user', JSON.stringify(data.user));
         return { success: true, message: 'Registered successfully.' };
+      } else if (response.status === 503 || !data) {
+        return { success: false, message: 'Backend is waking up (503). Please try again in a few seconds.' };
       } else {
         return { success: false, message: data.message || 'Registration failed.' };
       }
@@ -147,9 +160,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         },
       });
 
-      const data = await response.json();
+      const data = await parseApiResponse(response);
 
-      if (response.ok && data.success) {
+      if (response.ok && data?.success) {
         setUser((prevUser) => {
           if (!prevUser) return null;
           const updated = {
@@ -161,6 +174,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           return updated;
         });
         return { success: true, message: data.message };
+      } else if (response.status === 503 || !data) {
+        return { success: false, message: 'Backend is waking up (503). Please try again in a few seconds.' };
       } else {
         return { success: false, message: data.message || 'Failed to complete challenge.' };
       }

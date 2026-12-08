@@ -24,8 +24,8 @@ app.use('/api', rateLimiter);
 app.use('/api/auth', authRoutes);
 app.use('/api/footprint', footprintRoutes);
 
-// Health check endpoint
-app.get('/health', (req, res) => {
+// Health check endpoints (supports /, /health, and /api/health)
+app.get(['/', '/health', '/api/health'], (req, res) => {
   res.status(200).json({
     success: true,
     message: 'Carbon Footprint Sustainability Backend is running and healthy.',
@@ -46,13 +46,14 @@ app.use(errorHandler);
 // Run the server listener only when not running in testing mode
 if (process.env.NODE_ENV !== 'test') {
   const PORT = process.env.PORT || 5000;
-  
-  connectDB().then(() => {
-    app.listen(PORT, () => {
-      console.log(`[Server]: Started successfully in ${process.env.NODE_ENV || 'development'} mode.`);
-      console.log(`[Server]: Listening on endpoint http://localhost:${PORT}`);
-    });
+
+  // Bind HTTP port immediately so Render health/port checks pass during DB connect
+  app.listen(PORT, () => {
+    console.log(`[Server]: Started successfully in ${process.env.NODE_ENV || 'development'} mode.`);
+    console.log(`[Server]: Listening on endpoint http://localhost:${PORT}`);
   });
+
+  connectDB();
 }
 
 export default app;
